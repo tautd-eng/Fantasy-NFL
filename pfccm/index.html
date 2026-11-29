@@ -117,6 +117,7 @@ a{color:var(--blue2)}
   const picker = () => seasonKeys.length > 1 ? h('div', {class: 'ctrl'}, (() => { const sel = h('select', {style: 'flex:1'}, ...seasonKeys.map(k => h('option', {value: k}, `${S.seasons[k].label} · ${S.seasons[k].games} rungt.`))); sel.value = SK; sel.onchange = () => { store.set('season', sel.value); location.reload(); }; return sel; })()) : null;
   const VAL = B.value || {};
   const PJ = S.projection || {};
+  const MU = S.multi || null;
   const nextYear = (() => { const k = Object.keys(S.seasons || {}).sort((a, b) => b - a)[0]; const m = /(\d{4})/.exec((S.seasons[k] || {}).label || ''); return m ? +m[1] + 1 : ''; })();
   const pmap = {}; Object.entries(PJ).forEach(([G, b]) => b.players.forEach(p => { pmap[p.player] = {...p, G, n: b.players.length, predictable: b.predictable}; }));
   const vmap = {}; Object.entries(VAL).forEach(([G, b]) => b.players.forEach(p => { vmap[p.player] = {...p, G, n: b.players.length}; }));
@@ -220,9 +221,9 @@ a{color:var(--blue2)}
     const order = ['QB', 'HB', 'WR', 'TE', 'OL', 'EDGE', 'DT', 'LB', 'CB', 'S', 'K', 'P'].filter(x => VAL[x] || (x === 'OL' && B.attr.some(a => a.group === 'OL')));
     // santrauka
     const sum = h('details', {class: 'card'}, h('summary', {style: 'font-size:14px;color:var(--ink);font-weight:650'}, 'Svarbiausi atributai visose pozicijose'));
-    order.forEach(G => { const top = G === 'OL' ? B.attr.filter(a => a.group === 'OL').sort((a, b) => b.weight - a.weight).slice(0, 3).map(a => `${a.attribute} (${a.top3Pct}%)`) : VAL[G].attrs.filter(a => a.weight > 0).slice(0, 3).map(a => `${a.attribute} (${a.top3}%)`);
+    order.forEach(G => { const src = MU && MU[G] ? MU[G].attrs : (VAL[G] ? VAL[G].attrs : []); const top = G === 'OL' ? B.attr.filter(a => a.group === 'OL').sort((a, b) => b.weight - a.weight).slice(0, 3).map(a => `${a.attribute} (${a.top3Pct}%)`) : src.filter(a => a.weight > 0).slice(0, 3).map(a => `${a.attribute} (${a.top3}%)`);
       sum.append(h('div', {class: 'row', style: 'padding:4px 0;border-bottom:1px solid #f1f2f6;align-items:flex-start'}, h('b', {style: 'width:44px;flex:none'}, G), h('span', {style: 'font-size:13px'}, top.join(' · ')))); });
-    sum.append(h('p', {class: 'note'}, 'Procentas – kaip dažnai atributas pateko į top 3, 200 kartų perskaičiavus modelį su atsitiktinai perimtais žaidėjais.'));
+    sum.append(h('p', {class: 'note'}, (MU ? `Iš visų sezonų kartu (${MU.seasons.join(' + ')}). ` : '') + 'Procentas – kaip dažnai atributas pateko į top 3, 200 kartų perskaičiavus modelį su atsitiktinai perimtais žaidėjais.'));
     s.append(sum);
     if (Object.keys(PJ).length) {
       const ps = h('details', {class: 'card'}, h('summary', {style: 'font-size:14px;color:var(--ink);font-weight:650'}, `Kiek nuspėjamas kitas sezonas (${nextYear} prognozė)`));
@@ -232,7 +233,7 @@ a{color:var(--blue2)}
       s.append(ps);
     }
     let g = store.get('valG', 'QB'); if (!order.includes(g)) g = order[0];
-    let mode = 'eff';
+    let mode = MU ? 'multi' : 'eff';
     const box = h('div');
     const draw = () => {
       box.replaceChildren();
@@ -248,11 +249,26 @@ a{color:var(--blue2)}
           h('span', {}, 'Lygos vidurkis'), h('span', {}, String(b.mean)), h('span', {}, 'Pakaitinis lygis'), h('span', {}, `${b.repl} (20-as procentilis tarp startuolių)`),
           h('span', {}, 'Mažos imties korekcija'), h('span', {}, `+${b.K} vidutinių galimybių`),
           ...(b.ctx ? [h('span', {}, 'Konteksto korekcija'), h('span', {}, `${b.ctx.label}: ${b.ctx.perPoint >= 0.01 ? '±' + b.ctx.perPoint + ' per reitingo tašką' : 'poveikio beveik nėra'}`)] : []),
-          ...(b.sys ? [h('span', {}, 'Gynybos sistema'), h('span', {}, `atimtas komandos schemos efektas (atributais nepaaiškinta komandos gynėjų dalis; sklaida ±${b.sys.spread} SD)`)] : []),
+          ...(b.sys ? [h('span', {}, 'Gynybos sistema'), h('span', {}, `atimtas komandos schemos efektas (atributais nepaaiškinta komandos gynėjų dalis; sklaida ±${b.sys.spread} SD)` + (MU && MU.sys ? `; skaičiuota iš ${MU.seasons.length} sezonų, efekto pasikartojimas tarp sezonų r = ${MU.sys.stability}` : ''))] : []),
           ...(b.volAdj ? [h('span', {}, 'Apimtis'), h('span', {}, 'žaidimo laikas normalizuotas pagal komandos ' + (g === 'HB' ? 'nešimų' : g === 'QB' ? 'metimų + sack\'ų' : 'metimų') + ' kiekį')] : []),
           h('span', {}, 'OVR paaiškina'), h('span', {}, `${Math.round(b.r2ovr * 100)}% efektyvumo skirtumų`))));
       // lyderiai
-      const lc = h('div', {class: 'card'}, h('h3', {}, 'Sezono vertė virš pakaitinio'));
+      const mu = MU && MU[g];
+      let lmode = store.get('valLMode', 'season'); if (!mu) lmode = 'season';
+      const lc = h('div', {class: 'card'}, h('h3', {}, 'Vertė virš pakaitinio'));
+      if (mu) {
+        const mbox2 = h('div');
+        const drawM = () => { mbox2.replaceChildren(); const rws = mu.players; const mn = rws.filter(p => p.mine);
+          [...rws.slice(0, 15), ...mn.filter(p => p.rank > 15)].forEach(p => mbox2.append(h('div', {class: 'pl', style: p.mine ? 'border-color:var(--blue2);background:#f5f8ff' : ''},
+            h('div', {class: 'top'}, h('span', {class: 'nm'}, `${p.rank}. ${p.player}`), h('span', {class: 'ovr'}, p.ovr ?? '')),
+            h('div', {class: 'meta'}, `${p.pos} · ${p.team}${p.age ? ' · ' + p.age + ' m.' : ''}${p.capHitM != null ? ' · $' + f1(p.capHitM) + 'M' : ''}`),
+            h('div', {class: 'tags'}, h('span', {class: 'tag k'}, `${f2s(p.perGame)}/rungt. (svertinė)`), ...Object.entries(p.seasons).map(([y, v]) => h('span', {class: 'tag ' + (v.pg >= 0 ? 'g' : 'r')}, `${y}: ${f2s(v.pg)} · ${v.games} rungt.`)))))); };
+        lc.append(chips([['season', `${B.label}`], ['multi', `${MU.seasons.length} sezonai kartu`]], lmode, v => { lmode = v; store.set('valLMode', v); sw(); }));
+        const seasonBox = h('div'); const multiBox = h('div', {}, h('p', {class: 'note'}, 'Vertė per rungtynes iš visų sezonų; naujausias sezonas sveria dvigubai, mažai žaidusiems reitingas mažinamas.'), mbox2);
+        const sw = () => { seasonBox.style.display = lmode === 'season' ? '' : 'none'; multiBox.style.display = lmode === 'multi' ? '' : 'none'; };
+        lc.append(seasonBox, multiBox); drawM();
+        lc._seasonBox = seasonBox; lc._sw = sw;
+      }
       const showN = store.get('valShow', 10);
       const list = h('div');
       const rowsAll = b.players;
@@ -269,7 +285,8 @@ a{color:var(--blue2)}
           h('span', {class: 'tag ' + (p.overOvr >= 0.5 ? 'g' : p.overOvr <= -0.5 ? 'r' : '')}, `virš OVR ${f2s(p.overOvr)}`))))); };
       render(showN);
       const more = h('button', {class: 'chip', style: 'width:100%;margin-top:4px'}, 'Rodyti daugiau'); let n = showN; more.onclick = () => { n += 15; render(n); };
-      lc.append(h('p', {class: 'note'}, 'Mėlynu rėmeliu – tavo komandos žaidėjai (rodomi visada). „efekt. A → B“: tikras efektyvumas → po mažos imties ir konteksto korekcijos. „kontekstas“ – kiek pridėta / atimta dėl QB kokybės, „sistema“ – dėl komandos gynybos schemos.'), list, more);
+      (lc._seasonBox || lc).append(h('p', {class: 'note'}, 'Mėlynu rėmeliu – tavo komandos žaidėjai (rodomi visada). „efekt. A → B“: tikras efektyvumas → po mažos imties ir konteksto korekcijos. „kontekstas“ – kiek pridėta / atimta dėl QB kokybės, „sistema“ – dėl komandos gynybos schemos.'), list, more);
+      if (lc._sw) lc._sw();
       box.append(lc);
       const pj = PJ[g];
       if (pj) {
@@ -297,15 +314,28 @@ a{color:var(--blue2)}
       // atributai
       const ac = h('div', {class: 'card'}, h('h3', {}, 'Kas lemia vertę'));
       const sk = ['QB', 'HB', 'WR', 'TE', 'P'].includes(g);
+      if (mode === 'multi' && !mu) mode = 'eff';
       const mbox = h('div');
-      const drawA = () => { mbox.replaceChildren(); const key = mode === 'eff' ? 'weight' : 'weightPg'; const rows = [...b.attrs].sort((x, y) => y[key] - x[key]); const mx = Math.max(...rows.map(r => Math.abs(r[key])), 0.05);
+      const drawA = () => { mbox.replaceChildren();
+        if (mode === 'multi' && mu) {
+          const rows = [...mu.attrs]; const mx = Math.max(...rows.map(r => Math.abs(r.weight)), 0.05);
+          mbox.append(h('p', {class: 'note'}, `${MU.seasons.join(' + ')}: ${mu.n} žaidėjų sezonų (${mu.nBySeason.join(' + ')}). Kiekvienam sezonui – to sezono pabaigos reitingai. Svarbos sutapimas tarp sezonų r = ${mu.agree} (1 = tie patys atributai svarbūs abiem sezonais).`));
+          const l = h('div', {class: 'list'}); rows.forEach(r => l.append(h('div', {class: 'row'}, h('span', {class: 'lbl', title: `pagal sezonus: ${r.bySeason.join(' / ')}`}, r.attribute), divBar(r.weight, mx, 'var(--blue2)', '#9aa3b5'), h('span', {class: 'val'}, `${r.top3}%`)))); mbox.append(l); return; }
+        const key = mode === 'eff' ? 'weight' : 'weightPg'; const rows = [...b.attrs].sort((x, y) => y[key] - x[key]); const mx = Math.max(...rows.map(r => Math.abs(r[key])), 0.05);
         const l = h('div', {class: 'list'}); rows.forEach(r => l.append(h('div', {class: 'row'}, h('span', {class: 'lbl'}, r.attribute), divBar(r[key], mx, 'var(--blue2)', '#9aa3b5'), h('span', {class: 'val'}, mode === 'eff' ? `${r.top3}%` : f2s(r.corrPg))))); mbox.append(l); };
-      ac.append(h('p', {class: 'note'}, sk ? 'Efektyvumas – vertė per galimybę. Su žaidimo laiku – vertė per rungtynes (atributai lemia ir tai, kiek kamuolio žaidėjas gauna). Stulpelio ilgis – poveikis atmetus kitus atributus; skaičius – top 3 dažnis (arba koreliacija).' : 'Stulpelio ilgis – poveikis atmetus kitus atributus; skaičius – kaip dažnai atributas pateko į top 3.'));
-      if (sk) ac.append(chips([['eff', 'Efektyvumas'], ['pg', 'Su žaidimo laiku']], mode, v => { mode = v; drawA(); }));
+      ac.append(h('p', {class: 'note'}, 'Stulpelio ilgis – poveikis atmetus kitus atributus; skaičius – kaip dažnai atributas pateko į top 3.' + (sk ? ' „Su žaidimo laiku“ – vertė per rungtynes (atributai lemia ir tai, kiek kamuolio žaidėjas gauna).' : '')));
+      const opts = [...(mu ? [['multi', `${MU.seasons.length} sezonai kartu`]] : []), ['eff', B.label], ...(sk ? [['pg', `${B.label}, su žaidimo laiku`]] : [])];
+      ac.append(chips(opts, mode, v => { mode = v; drawA(); drawT(); }));
       ac.append(mbox); drawA(); box.append(ac);
-      if (b.tiers.length) { const tc = h('div', {class: 'card'}, h('h3', {}, `${b.tierAttr}: pakopos`), h('p', {class: 'note'}, `Vidutinis efektyvumas (${b.label}) pagal ketvirčius. Lygos vidurkis ${b.mean}.`));
+      const tbox = h('div'); box.append(tbox);
+      const drawT = () => { tbox.replaceChildren();
+        if (mode === 'multi' && mu && mu.tiers.length) { const tc = h('div', {class: 'card'}, h('h3', {}, `${mu.tierAttr}: pakopos (${MU.seasons.length} sezonai)`), h('p', {class: 'note'}, 'Vidutinis efektyvumas pagal ketvirčius, standartizuotas sezono viduje (0 = vidurkis, +1 = vienu standartiniu nuokrypiu geriau).'));
+          const l = h('div', {class: 'list'}); const mx = Math.max(...mu.tiers.map(t => Math.abs(t.z)), 0.1);
+          mu.tiers.forEach(t => l.append(h('div', {class: 'row'}, h('span', {class: 'lbl'}, `${t.tier} (${t.n})`), divBar(t.z, mx), h('span', {class: 'val ' + (t.z >= 0 ? 'pos' : 'neg')}, f2s(t.z))))); tc.append(l); tbox.append(tc); return; }
+        if (b.tiers.length) { const tc = h('div', {class: 'card'}, h('h3', {}, `${b.tierAttr}: pakopos`), h('p', {class: 'note'}, `Vidutinis efektyvumas (${b.label}) pagal ketvirčius. Lygos vidurkis ${b.mean}.`));
         const l = h('div', {class: 'list'}); const vals = b.tiers.map(t => t.eff - b.mean); const mx = Math.max(...vals.map(Math.abs), 0.01);
-        b.tiers.forEach(t => l.append(h('div', {class: 'row'}, h('span', {class: 'lbl'}, `${t.tier} (${t.n})`), divBar(t.eff - b.mean, mx), h('span', {class: 'val ' + (t.eff >= b.mean ? 'pos' : 'neg')}, String(t.eff))))); tc.append(l); box.append(tc); }
+        b.tiers.forEach(t => l.append(h('div', {class: 'row'}, h('span', {class: 'lbl'}, `${t.tier} (${t.n})`), divBar(t.eff - b.mean, mx), h('span', {class: 'val ' + (t.eff >= b.mean ? 'pos' : 'neg')}, String(t.eff))))); tc.append(l); tbox.append(tc); } };
+      drawT();
       if (b.comps.length) { const cc = h('div', {class: 'card'}, h('h3', {}, 'Komponentai'), h('p', {class: 'note'}, 'Kiekvieno rodiklio ryšys su efektyvumu (r) ir labiausiai su juo koreliuojantys atributai.'));
         b.comps.forEach(c => cc.append(h('div', {style: 'padding:5px 0;border-bottom:1px solid #f1f2f6'}, h('div', {style: 'font-size:13.5px;font-weight:600'}, `${c.metric} `, h('span', {class: 'meta'}, `r su efekt. ${f2s(c.withEff)}`)), h('div', {class: 'stats', style: 'margin:0'}, c.drivers)))); box.append(cc); }
       if (['K', 'P'].includes(g)) box.append(h('p', {class: 'note', style: 'margin:4px'}, 'K/P imtis maža (~32), todėl atributų ryšiai čia nepatikimi.'));

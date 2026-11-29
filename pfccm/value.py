@@ -88,7 +88,7 @@ def best_rows(rows):
     return m
 
 
-def build(players, stats, myteam, starters_per_team, ctx=True):
+def build(players, stats, myteam, starters_per_team, ctx=True, team_eff_in=None):
     """stats: {(cat, stage): rows} vieno sezono. Grąžina {group: {...}}"""
     P = {str(p["rosterId"]): p for p in players if not p.get("isRetired")}
     reg = {c: stats.get((c, 1), []) for c in ["passing", "rushing", "receiving", "defense", "kicking", "punting"]}
@@ -255,8 +255,8 @@ def build(players, stats, myteam, starters_per_team, ctx=True):
     # gynybos sistemos (komandos) efektas: atributais nepaaiškinta dalis, sujungta per visas gynybos pozicijas
     DEF = ("EDGE", "DT", "LB", "CB", "S")
     team_eff, sys_spread = {}, None
+    pooled = {}
     if ctx:
-        pooled = {}
         for G in DEF:
             rows = raw.get(G, [])
             if len(rows) < 20:
@@ -269,6 +269,8 @@ def build(players, stats, myteam, starters_per_team, ctx=True):
                 if rel0[i] >= 0.6:
                     pooled.setdefault(r["team"], []).append((shr0[i] - pr[i]) / sd0)
         team_eff = {t: sum(v) / (len(v) + 6) for t, v in pooled.items()}  # sutraukta link 0
+        if team_eff_in is not None:
+            team_eff = dict(team_eff_in)
         if team_eff:
             sys_spread = round(float(np.std(list(team_eff.values()))), 2)
 
@@ -391,10 +393,13 @@ def build(players, stats, myteam, starters_per_team, ctx=True):
                 continue
             cs = sorted([(NAMES.get(n, n), wcorr(X[:, k], y, rel)) for k, n in enumerate(names)], key=lambda t: -abs(t[1]))[:3]
             comps.append(dict(metric=cname, drivers=" · ".join(f"{n} {c:+.2f}" for n, c in cs), withEff=round(wcorr(y, shr, rel), 2)))
-        out[G] = dict(hidden=hidden, sys=dict(spread=sys_spread, teams={t: round(float(v), 2) for t, v in sorted(team_eff.items(), key=lambda kv: -kv[1])}) if (ctx and G in DEF and team_eff) else None,
+        _xy = dict(names=names, X=X, y=shr, rel=rel, who=[r["p"].get("fullName") for r in rows], pgv=pgv, games=games,
+                   team=[r["team"] for r in rows], comps=[r["comps"] for r in rows])
+        out[G] = dict(_xy=_xy, hidden=hidden, sys=dict(spread=sys_spread, teams={t: round(float(v), 2) for t, v in sorted(team_eff.items(), key=lambda kv: -kv[1])}) if (ctx and G in DEF and team_eff) else None,
                       ctx=ctxinfo, volAdj=bool(ctx and G in VOLKEY), label=label, oppLabel=oplabel, formula=formula, K=K, mean=round(float(mu), 2), repl=round(repl, 2),
                       n=len(rows), r2ovr=round(wcorr(ovr, shr, rel) ** 2, 2), players=prows, attrs=attrs, tierAttr=top["attribute"],
                       tiers=tiers, comps=comps)
+    out["_pooled"] = pooled
     return out
 
 

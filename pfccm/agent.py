@@ -14,6 +14,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import value  # noqa: E402
 import project  # noqa: E402
+import multi  # noqa: E402
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(ROOT, "data")
@@ -60,7 +61,7 @@ def fetch_all():
     season = max(int(t.get("seasonIndex") or 0) for t in teams)
     stats = {}
     for cat, sea, stage in [(c, se, st) for c in ["passing", "rushing", "receiving", "defense", "kicking", "punting"]
-                            for se in sorted({max(0, season - 1), season}) for st in (0, 1, 2)]:
+                            for se in range(0, season + 1) for st in (0, 1, 2)]:
             rows = get_all(f"/stats/{cat}/?seasonIndex={sea}&stageIndex={stage}")
             seen, uniq = set(), []
             for r in rows:
@@ -512,17 +513,41 @@ def main():
         a["games"] = int(gp)
         year = int(f(teams[0].get("calendarYear"))) - (season - se) if teams and teams[0].get("calendarYear") else se + 1
         a["label"] = f"{year} sezonas" + (" (vyksta)" if se == season and gp < 17 else "")
-        try:
-            a["value"] = value.build(players, sub, MYTEAM, value.STARTERS)
-        except Exception as e:  # noqa
-            print("value klaida", e)
-            a["value"] = {}
         blocks[str(se)] = a
         print("sezonas", se, "rungt.", gp, {k: len(v) for k, v in a.items() if isinstance(v, list)})
+    # vertės modelis: kiekvienam sezonui – to sezono pabaigos reitingai; gynybos sistema – iš visų sezonų
+    arch = os.path.join(DATA, "archive")
+    vals, labels, subs, rat = {}, {}, {}, {}
+    for k, a in blocks.items():
+        se = int(k)
+        subs[se] = {(c, st): v for (s_, c, st), v in stats.items() if s_ == se}
+        rat[se] = multi.season_players(se, season, players, idx, arch)
+        labels[se] = a["label"]
+        try:
+            vals[se] = value.build(rat[se], subs[se], MYTEAM, value.STARTERS)
+        except Exception as e:  # noqa
+            print("value klaida", se, e)
+    team_eff, stab = multi.pool_team_effect(vals) if len(vals) >= 2 else ({}, None)
+    if team_eff:
+        for se in list(vals):
+            try:
+                vals[se] = value.build(rat[se], subs[se], MYTEAM, value.STARTERS, team_eff_in=team_eff)
+            except Exception as e:  # noqa
+                print("value (2 praėjimas) klaida", se, e)
+    multi_out = None
+    full_vals = {se: v for se, v in vals.items() if blocks[str(se)]["games"] >= 15}
+    if len(full_vals) >= 2:
+        try:
+            multi_out = multi.combine(full_vals, labels, MYTEAM, team_eff, stab)
+            print("keli sezonai:", {G: b["n"] for G, b in multi_out.items() if isinstance(b, dict) and "n" in b}, "sistemos stabilumas", stab)
+        except Exception as e:  # noqa
+            print("multi klaida", e)
+    for se, v in vals.items():
+        blocks[str(se)]["value"] = multi.strip(v)
     cur = str(max(int(k) for k in blocks)) if blocks else None
     full = [k for k, v in blocks.items() if v["games"] >= 17]
     default = cur if cur and blocks[cur]["games"] >= 8 else (max(full, key=int) if full else cur)
-    out = dict(seasons=blocks, default=default, me=blocks[cur]["me"] if cur else analyze(teams, players, {}, 1.0)["me"])
+    out = dict(seasons=blocks, default=default, me=blocks[cur]["me"] if cur else analyze(teams, players, {}, 1.0)["me"], multi=multi_out)
     try:
         out["projection"] = project.build(blocks, players, idx, os.path.join(DATA, "archive"), MYTEAM)
         print("prognozė:", {k: len(v["players"]) for k, v in (out["projection"] or {}).items()})
