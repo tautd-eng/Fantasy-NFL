@@ -13,6 +13,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import value  # noqa: E402
+import project  # noqa: E402
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(ROOT, "data")
@@ -522,6 +523,12 @@ def main():
     full = [k for k, v in blocks.items() if v["games"] >= 17]
     default = cur if cur and blocks[cur]["games"] >= 8 else (max(full, key=int) if full else cur)
     out = dict(seasons=blocks, default=default, me=blocks[cur]["me"] if cur else analyze(teams, players, {}, 1.0)["me"])
+    try:
+        out["projection"] = project.build(blocks, players, idx, os.path.join(DATA, "archive"), MYTEAM)
+        print("prognozė:", {k: len(v["players"]) for k, v in (out["projection"] or {}).items()})
+    except Exception as e:  # noqa
+        print("prognozės klaida", e)
+        out["projection"] = None
     out["meta"] = dict(updated=datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC"), league=LEAGUE, season=season,
                        archive=[dict(date=e["date"], files=e["files"]) for e in idx][::-1])
     json.dump(out, open(os.path.join(DATA, "site.json"), "w"), ensure_ascii=False, separators=(",", ":"))

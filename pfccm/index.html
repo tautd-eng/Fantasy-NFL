@@ -116,6 +116,9 @@ a{color:var(--blue2)}
 
   const picker = () => seasonKeys.length > 1 ? h('div', {class: 'ctrl'}, (() => { const sel = h('select', {style: 'flex:1'}, ...seasonKeys.map(k => h('option', {value: k}, `${S.seasons[k].label} · ${S.seasons[k].games} rungt.`))); sel.value = SK; sel.onchange = () => { store.set('season', sel.value); location.reload(); }; return sel; })()) : null;
   const VAL = B.value || {};
+  const PJ = S.projection || {};
+  const nextYear = (() => { const k = Object.keys(S.seasons || {}).sort((a, b) => b - a)[0]; const m = /(\d{4})/.exec((S.seasons[k] || {}).label || ''); return m ? +m[1] + 1 : ''; })();
+  const pmap = {}; Object.entries(PJ).forEach(([G, b]) => b.players.forEach(p => { pmap[p.player] = {...p, G, n: b.players.length, predictable: b.predictable}; }));
   const vmap = {}; Object.entries(VAL).forEach(([G, b]) => b.players.forEach(p => { vmap[p.player] = {...p, G, n: b.players.length}; }));
   // ---------- TEAM ----------
   (function () {
@@ -152,6 +155,7 @@ a{color:var(--blue2)}
           r.pctile != null ? h('div', {class: 'row', style: 'margin-top:6px'}, h('span', {class: 'meta', style: 'width:92px'}, `Procentilis ${r.pctile}`), pctBar(r.pctile), h('span', {class: 'meta ' + (r.overCtx >= 0 ? 'pos' : 'neg')}, `virš kont. ${f2s(r.overCtx)}`)) : null,
           vmap[r.player] ? h('div', {class: 'row', style: 'margin-top:6px'}, h('span', {class: 'meta', style: 'width:92px'}, `Vertė #${vmap[r.player].rank}/${vmap[r.player].n}`), pctBar(Math.round(100 * (1 - (vmap[r.player].rank - 1) / Math.max(1, vmap[r.player].n - 1)))), h('span', {class: 'meta ' + (vmap[r.player].perGame >= 0 ? 'pos' : 'neg')}, `${f2s(vmap[r.player].perGame)}/rungt.`)) : null,
           vmap[r.player] ? h('div', {class: 'stats'}, vmap[r.player].line) : (r.metrics ? h('div', {class: 'stats'}, r.metrics) : null),
+          pmap[r.player] ? h('div', {class: 'stats'}, `${nextYear} prognozė: #${pmap[r.player].projRank}/${pmap[r.player].n}${pmap[r.player].predictable ? '' : ' (pozicija sunkiai nuspėjama)'} · efekt. ${pmap[r.player].last} → ${pmap[r.player].proj}`) : null,
           h('div', {class: 'stats'}, r.keyAttr),
           h('div', {class: 'tags'}, tags),
           n ? h('details', {}, h('summary', {}, `Vertinimas: ${n.verdict}`), h('p', {}, n.note)) : null);
@@ -220,6 +224,13 @@ a{color:var(--blue2)}
       sum.append(h('div', {class: 'row', style: 'padding:4px 0;border-bottom:1px solid #f1f2f6;align-items:flex-start'}, h('b', {style: 'width:44px;flex:none'}, G), h('span', {style: 'font-size:13px'}, top.join(' · ')))); });
     sum.append(h('p', {class: 'note'}, 'Procentas – kaip dažnai atributas pateko į top 3, 200 kartų perskaičiavus modelį su atsitiktinai perimtais žaidėjais.'));
     s.append(sum);
+    if (Object.keys(PJ).length) {
+      const ps = h('details', {class: 'card'}, h('summary', {style: 'font-size:14px;color:var(--ink);font-weight:650'}, `Kiek nuspėjamas kitas sezonas (${nextYear} prognozė)`));
+      ps.append(h('p', {class: 'note'}, 'r – kaip stipriai žaidėjo efektyvumas pasikartojo tarp dviejų sezonų (1 = visiškai, 0 = atsitiktinai); šalia – ar geriau nuspėja praeita produkcija, ar atributai.'));
+      Object.entries(PJ).forEach(([G, b]) => ps.append(h('div', {class: 'row', style: 'padding:4px 0;border-bottom:1px solid #f1f2f6;align-items:flex-start'}, h('b', {style: 'width:44px;flex:none'}, G),
+        h('span', {style: 'font-size:13px'}, `pasikartojimas r ${b.yoy} · praeita produkcija R² ${b.r2['praeitas sezonas']} · atributai R² ${b.r2['atributai']} · abu R² ${b.r2['abu']}${b.predictable ? '' : ' · nenuspėjama'}`))));
+      s.append(ps);
+    }
     let g = store.get('valG', 'QB'); if (!order.includes(g)) g = order[0];
     let mode = 'eff';
     const box = h('div');
@@ -260,6 +271,20 @@ a{color:var(--blue2)}
       const more = h('button', {class: 'chip', style: 'width:100%;margin-top:4px'}, 'Rodyti daugiau'); let n = showN; more.onclick = () => { n += 15; render(n); };
       lc.append(h('p', {class: 'note'}, 'Mėlynu rėmeliu – tavo komandos žaidėjai (rodomi visada). „efekt. A → B“: tikras efektyvumas → po mažos imties ir konteksto korekcijos. „kontekstas“ – kiek pridėta / atimta dėl QB kokybės, „sistema“ – dėl komandos gynybos schemos.'), list, more);
       box.append(lc);
+      const pj = PJ[g];
+      if (pj) {
+        const pc = h('div', {class: 'card'}, h('h3', {}, `${nextYear} prognozė`));
+        const lab = {'praeitas sezonas': 'praeito sezono produkcija', 'atributai': 'atributai', 'abu': 'produkcija + atributai', 'abu + amžius': 'produkcija + atributai + amžius'};
+        pc.append(h('p', {class: 'note'}, `Išmokta iš ${pj.n} žaidėjų, žaidusių abu sezonus: efektyvumo pasikartojimas tarp sezonų r = ${pj.yoy}, atributų prognozė r = ${pj.attrR}. Geriausiai nuspėja: ${lab[pj.model] || pj.model} (kryžminė patikra R² ${pj.r2[pj.model]}).` + (pj.predictable ? '' : ' Šioje pozicijoje kitas sezonas beveik nenuspėjamas – prognozė stipriai pritraukta prie vidurkio.')));
+        const lst = h('div');
+        const rowsP = pj.players; const mineP = rowsP.filter(p => p.mine);
+        [...rowsP.slice(0, 10), ...mineP.filter(p => p.projRank > 10)].forEach(p => lst.append(h('div', {class: 'pl', style: p.mine ? 'border-color:var(--blue2);background:#f5f8ff' : ''},
+          h('div', {class: 'top'}, h('span', {class: 'nm'}, `${p.projRank}. ${p.player}`), h('span', {class: 'ovr'}, p.ovr)),
+          h('div', {class: 'meta'}, `${p.pos} · ${p.team} · ${nextYear}: ${p.age} m. · $${f1(p.capHitM)}M, ${p.yearsLeft} m.`),
+          h('div', {class: 'tags'}, h('span', {class: 'tag'}, `${pj.lastSeason !== undefined ? 'praeitas sezonas' : ''} #${p.lastRank}`), h('span', {class: 'tag'}, `efekt. ${p.last} → ${p.proj}`),
+            h('span', {class: 'tag ' + (p.trend >= 0 ? 'g' : 'r')}, `pokytis ${f2s(p.trend)}`), h('span', {class: 'tag k'}, `${f2s(p.projPg)}/rungt.`)))));
+        pc.append(lst); box.append(pc);
+      }
       if (b.hidden && b.hidden.length) {
         const hc = h('div', {class: 'card'}, h('h3', {}, 'Paslėpti talentai'), h('p', {class: 'note'}, 'Atributai žada lygos viršų (top 35 %), bet produkcija apatinėje pusėje, o žaidimo laikas mažas: atsarginis, rotacija ar praleistos rungtynės. Dažnai tai vaidmens, ne gebėjimų problema – pigūs mainų taikiniai.'));
         b.hidden.map(nm => rowsAll.find(p => p.player === nm)).filter(Boolean).forEach(p => hc.append(h('div', {class: 'pl', style: p.mine ? 'border-color:var(--blue2);background:#f5f8ff' : ''},
