@@ -2578,5 +2578,48 @@
     "rows": 197
    }
   ]
+ },
+ {
+  "date": "2026-12-22",
+  "season": 2,
+  "hash": "63af739f38b1c4dcf4d6be5b545f266fc482b45d9bf39f7191ae3ef324816e49",
+  "files": [
+   {
+    "file": "players.csv.gz",
+    "rows": 3528
+   },
+   {
+    "file": "teams.csv.gz",
+    "rows": 32
+   },
+   {
+    "file": "games.csv.gz",
+    "rows": 968
+   },
+   {
+    "file": "stats_passing.csv.gz",
+    "rows": 494
+   },
+   {
+    "file": "stats_rushing.csv.gz",
+    "rows": 1987
+   },
+   {
+    "file": "stats_receiving.csv.gz",
+    "rows": 2014
+   },
+   {
+    "file": "stats_defense.csv.gz",
+    "rows": 4027
+   },
+   {
+    "file": "stats_kicking.csv.gz",
+    "rows": 313
+   },
+   {
+    "file": "stats_punting.csv.gz",
+    "rows": 197
+   }
+  ]
  }
 ]
