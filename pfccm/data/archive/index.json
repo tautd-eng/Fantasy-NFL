@@ -2965,5 +2965,48 @@
     "rows": 197
    }
   ]
+ },
+ {
+  "date": "2027-01-02",
+  "season": 2,
+  "hash": "e230718f231cb03f5945d9f46b529b79f66541fd4978dd28139156afdcbd2e5a",
+  "files": [
+   {
+    "file": "players.csv.gz",
+    "rows": 3528
+   },
+   {
+    "file": "teams.csv.gz",
+    "rows": 32
+   },
+   {
+    "file": "games.csv.gz",
+    "rows": 961
+   },
+   {
+    "file": "stats_passing.csv.gz",
+    "rows": 519
+   },
+   {
+    "file": "stats_rushing.csv.gz",
+    "rows": 2044
+   },
+   {
+    "file": "stats_receiving.csv.gz",
+    "rows": 2058
+   },
+   {
+    "file": "stats_defense.csv.gz",
+    "rows": 4097
+   },
+   {
+    "file": "stats_kicking.csv.gz",
+    "rows": 315
+   },
+   {
+    "file": "stats_punting.csv.gz",
+    "rows": 199
+   }
+  ]
  }
 ]
